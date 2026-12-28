@@ -1,0 +1,120 @@
+{
+  "analysis_sets": {
+    "primary": "all 100 dev queries",
+    "sensitivity": "dev queries whose open-model input passes input_verification"
+  },
+  "automatic_promotion": false,
+  "candidates": "Decision36 top-50 per dev query: the papers in the frozen GPT-5.4 mini requests, with their harvest-day text (see input_verification); ranks 51-100 unchanged",
+  "comparisons": {
+    "llm_systems": {
+      "llm-gpt54-refine20+d=20+avg2+scores+pin1-d46": "D50 (approved): D46 + GPT-5.4 top-20 refinement",
+      "llm-mini-refine20+d=20+avg2+rrf-d46+c=30+pin1-d46": "D47: D46 + GPT-5.4 mini top-20 refinement",
+      "llm-mini-score-pilot+d=50": "GPT-5.4 mini top-50 scores, 1 pass, no safeguard",
+      "llm-mini-score-pilot+d=50+avg2+rrf-baseline+c=30": "D46: GPT-5.4 mini top-50, 2 passes + RRF safeguard",
+      "llm-mini-score-pilot+d=50+rrf-baseline+c=30": "D45: GPT-5.4 mini top-50, 1 pass + RRF safeguard"
+    },
+    "paired": "each open setting minus retrieval, D46 and D50; query-bootstrap 95% intervals; nDCG@10 differences only when both top-10s are fully judged",
+    "retrieval_baseline": "fusion-shortlist+a=1+d=500"
+  },
+  "decision": "Descriptive: report the cost and latency Pareto frontiers with intervals. No threshold promotes anything. A label fill, test-set run or production change needs a new preregistration and explicit owner approval.",
+  "hypothesis": "Open cross-encoders trained for retrieval reranking reorder the Decision36 top-50 better than retrieval order and close part of the gap to the GPT-5.4 mini top-50 rerankers at zero API cost.",
+  "inference": {
+    "device": "cpu",
+    "dtype": "float32",
+    "library": "sentence-transformers CrossEncoder",
+    "max_length": 512,
+    "score": "raw relevance logit (identity activation); only order is used",
+    "trust_remote_code": false,
+    "weights": "safetensors at the pinned revisions"
+  },
+  "input": "query paired with title + abstract (`paper_text`); no authors, labels or source identities",
+  "input_verification": "Exact frozen request-key match (title, authors, abstract) where possible. Otherwise every top-50 pair's MiniLM-L6 score on the recovered title + abstract must match the saved corpus-text score in cross-encoder-dev/score-cache within 0.0001. Pairs failing both are listed, not dropped.",
+  "issue": "sidagarwal-labs/arxiv-search#11: reranker cost vs quality vs latency",
+  "label_layers": {
+    "completion": "top20-label-completion: D47 + 99 AI-assisted labels; the only layer where the approved D50 top-10 is fully judged (charts)",
+    "d47": "shared-labels/labels-d47.json: the leaderboard layer (primary)"
+  },
+  "metrics": {
+    "cost": "USD per search from saved API accounting; open models $0 API",
+    "diagnostic": "nDCG@10 with unjudged as zero, and condensed nDCG@10 (unjudged results removed); neither is a bound",
+    "label_free": "source MRR@10 and source Recall@10/20 (single-target proxy)",
+    "latency": "p50/p95 seconds per search added by reranking. Open models: local CPU wall time for 50 pairs after warm-up, excluding model load. GPT: saved per-call API latency; passes in parallel, stages in sequence (an estimate, not a production measurement)",
+    "primary": "nDCG@10; valid only where every top-10 result is judged"
+  },
+  "models": {
+    "bge-base": {
+      "architecture": "XLM-RoBERTa base",
+      "license": "MIT",
+      "model": "BAAI/bge-reranker-base",
+      "parameters": "278M",
+      "revision": "2cfc18c9415c912f9d8155881c133215df768a70",
+      "training": "Chinese/English retrieval mixture"
+    },
+    "bge-v2-m3": {
+      "architecture": "XLM-RoBERTa large (BGE-M3)",
+      "license": "Apache-2.0",
+      "model": "BAAI/bge-reranker-v2-m3",
+      "parameters": "568M",
+      "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+      "training": "Multilingual retrieval mixture"
+    },
+    "gte-modernbert": {
+      "architecture": "ModernBERT base",
+      "license": "Apache-2.0",
+      "model": "Alibaba-NLP/gte-reranker-modernbert-base",
+      "parameters": "149M",
+      "revision": "f7481e6055501a30fb19d090657df9ec1f79ab2c",
+      "training": "General-domain English text-ranking mixture"
+    },
+    "minilm-l6": {
+      "architecture": "BERT (6 layers)",
+      "license": "Apache-2.0",
+      "model": "cross-encoder/ms-marco-MiniLM-L6-v2",
+      "parameters": "23M",
+      "revision": "233902d25c440f23af6f7d6e94d2946bac0bee0a",
+      "training": "MS MARCO passages; already regressed here (findings 24), kept as reference"
+    }
+  },
+  "paid_calls": false,
+  "scope": "100 dev queries; held-out test untouched; exploratory after dev tuning",
+  "screen": "existing rank-score screen against the retrieval baseline (D47 labels)",
+  "setting_rules": {
+    "safeguard": "equal-weight RRF c=30 of that order with retrieval order (the Decision45/46 safeguard rule, `llm_score_safeguard.fuse`)",
+    "sort": "order the top-50 by cross-encoder score"
+  },
+  "settings": {
+    "open-bge-base+d=50": {
+      "model": "bge-base",
+      "safeguard": false
+    },
+    "open-bge-base+d=50+rrf-baseline+c=30": {
+      "model": "bge-base",
+      "safeguard": true
+    },
+    "open-bge-v2-m3+d=50": {
+      "model": "bge-v2-m3",
+      "safeguard": false
+    },
+    "open-bge-v2-m3+d=50+rrf-baseline+c=30": {
+      "model": "bge-v2-m3",
+      "safeguard": true
+    },
+    "open-gte-modernbert+d=50": {
+      "model": "gte-modernbert",
+      "safeguard": false
+    },
+    "open-gte-modernbert+d=50+rrf-baseline+c=30": {
+      "model": "gte-modernbert",
+      "safeguard": true
+    },
+    "open-minilm-l6+d=50": {
+      "model": "minilm-l6",
+      "safeguard": false
+    },
+    "open-minilm-l6+d=50+rrf-baseline+c=30": {
+      "model": "minilm-l6",
+      "safeguard": true
+    }
+  },
+  "unjudged_policy": "No labels are added in this run. Missing top-10 pairs are listed with a judge-fill cost estimate for owner approval."
+}
