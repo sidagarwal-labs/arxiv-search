@@ -135,6 +135,7 @@ Older plans and controls in the learning history are not necessarily current sel
 | [Provenance and retention](docs/08-provenance-and-retention.md) | Experiment evidence checklist and what maintenance must preserve |
 | [Labeler comparison](docs/09-labeler-comparison.md) | Separate relevance-label and answer-grading provenance |
 | [Reproduction guide](docs/10-reproduction-guide.md) | Setup, historical milestones, local reproduction and explicitly separated API-spending commands |
+| [Open-source rerankers](docs/11-open-rerankers.md) | Sentence Transformers cross-encoders vs the GPT rerankers: quality, API cost and CPU latency on dev |
 
 Maintenance follows [the working rules](AGENTS.md).
 

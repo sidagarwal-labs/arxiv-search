@@ -4,7 +4,7 @@ Issue #11. Every open model reorders the same frozen Decision36 top-50 that the 
 rerankers saw, through sentence-transformers' `CrossEncoder` on a local CPU. All systems
 are scored with the shared labels and scoring code, next to their API cost and
 per-search reranking latency. Dev queries only; no paid inference, labeling or
-embedding. Labels come from GPT-5.4 mini, which may favour GPT rerankers.
+embedding. Labels are mostly GPT-5.4 mini judgments, which may favour GPT rerankers.
 
 python -m arxiv_search.evaluate.candidate_texts   # once, when corpus.jsonl is absent
 python -m arxiv_search.evaluate.open_reranker_experiment
@@ -443,7 +443,7 @@ def _svg_panel(points: list[dict], x: str, xmax: float, ymin: float, ymax: float
             f'<line x1="{sx(xv):.1f}" y1="{sy(ymin):.1f}" x2="{sx(xv):.1f}" y2="{sy(ymax):.1f}" '
             'stroke="#eee"/>',
             f'<text x="{sx(xv):.1f}" y="{sy(ymin) + 15:.1f}" text-anchor="middle" '
-            f'font-size="10">{xv:.3g}</text>',
+            f'font-size="10">{f"${xv:.3f}" if x == "cost" else f"{xv:.3g}"}</text>',
             f'<line x1="{sx(0):.1f}" y1="{sy(yv):.1f}" x2="{sx(xmax):.1f}" y2="{sy(yv):.1f}" '
             'stroke="#eee"/>',
             f'<text x="{sx(0) - 5:.1f}" y="{sy(yv) + 3:.1f}" text-anchor="end" '
@@ -460,9 +460,27 @@ def _svg_panel(points: list[dict], x: str, xmax: float, ymin: float, ymax: float
     if len(line) > 1:
         parts.append('<polyline fill="none" stroke="#2a7" stroke-width="2" points="' + " ".join(
             f"{sx(p[x]):.1f},{sy(p['y']):.1f}" for p in line) + '"/>')
+    placed: list[tuple[float, float, float]] = []
+    dots = [(sx(p[x]), sy(p["y"]), p["key"]) for p in panel]
+    labels = {}
+    for p in sorted(panel, key=lambda p: (sy(p["y"]), sx(p[x]))):
+        cx, cy = sx(p[x]), sy(p["y"])
+        w = 5.8 * len(p["short"])
+        for step in range(40):
+            dy = 11 * ((step + 1) // 2) * (1 if step % 2 else -1)
+            lx, ly = cx + (6 if step == 0 else 16), cy - 6 + dy
+            if top + 8 <= ly <= top + height + 2 and not any(
+                    lx < ox + ow + 3 and ox < lx + w + 3 and abs(ly - oy) < 11
+                    for ox, ow, oy in placed) and not any(
+                    k != p["key"] and lx - 5 < px < lx + w + 5 and ly - 13 < py < ly + 5
+                    for px, py, k in dots):
+                break
+        placed.append((lx, w, ly))
+        labels[p["key"]] = (lx, ly)
     for p in panel:
         color = {"open": "#d62", "llm": "#36c", "retrieval": "#555"}[p["family"]]
         cx, cy = sx(p[x]), sy(p["y"])
+        lx, ly = labels[p["key"]]
         if y_field == "ndcg" and p["complete"]:
             parts.append(f'<line x1="{cx:.1f}" y1="{sy(p["low"]):.1f}" x2="{cx:.1f}" '
                          f'y2="{sy(p["high"]):.1f}" stroke="{color}"/>')
@@ -473,21 +491,26 @@ def _svg_panel(points: list[dict], x: str, xmax: float, ymin: float, ymax: float
         if x == "p50" and p.get("p95", 0) > p["p50"]:
             parts.append(f'<line x1="{cx:.1f}" y1="{cy:.1f}" x2="{sx(p["p95"]):.1f}" '
                          f'y2="{cy:.1f}" stroke="{color}" stroke-opacity="0.5"/>')
+        if lx - cx > 10:
+            parts.append(f'<line x1="{cx + 4:.1f}" y1="{cy:.1f}" x2="{lx - 2:.1f}" '
+                         f'y2="{ly - 3:.1f}" stroke="{color}" stroke-opacity="0.7"/>')
         fill = color if p["complete"] else "white"
         parts += [f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="4.5" fill="{fill}" '
                   f'stroke="{color}" stroke-width="1.5"/>',
-                  f'<text x="{cx + 6:.1f}" y="{cy - 6:.1f}" font-size="10" '
+                  f'<text x="{lx:.1f}" y="{ly:.1f}" font-size="10" '
                   f'fill="{color}">{p["short"]}</text>']
     return parts
 
 
 def chart(points: list[dict], x: str, xlabel: str, layer_note: str) -> str:
-    xmax = max(max(p.get("p95", p[x]) for p in points) * 1.08, 1e-9)
+    reach = (lambda p: p.get("p95", p[x])) if x == "p50" else (lambda p: p[x])  # noqa: E731
+    xmax = max(max(reach(p) for p in points) * 1.08, 1e-9)
     ndcg = [v for p in points for v in (p["ndcg"], p.get("high", p["ndcg"]), p["condensed"])]
     lo = [v for p in points for v in (p["ndcg"], p.get("low", p["ndcg"]))]
     ymin, ymax = np.floor(min(lo) * 20) / 20, min(1.0, np.ceil(max(ndcg) * 20) / 20)
     smin = np.floor(min(p["source_mrr"] for p in points) * 20) / 20
     smax = min(1.0, np.ceil(max(p["source_mrr"] for p in points) * 20) / 20)
+    ymin, smin = min(ymin, ymax - 0.05), min(smin, smax - 0.05)
     body = (_svg_panel(points, x, xmax, ymin, ymax, 0, f"nDCG@10 vs {xlabel}", xlabel,
                        "nDCG@10", "ndcg")
             + _svg_panel(points, x, xmax, smin, smax, 470, f"Source MRR@10 vs {xlabel}",
@@ -501,9 +524,9 @@ def chart(points: list[dict], x: str, xlabel: str, layer_note: str) -> str:
     ]
     if x == "p50":
         legend.insert(1, "Horizontal whisker: p95 latency.")
-    body += [f'<text x="10" y="{395 + 15 * i}" font-size="11">{line}</text>'
+    body += [f'<text x="10" y="{403 + 15 * i}" font-size="11">{line}</text>'
              for i, line in enumerate(legend)]
-    height = 410 + 15 * len(legend)
+    height = 418 + 15 * len(legend)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="920" height="{height}" '
             f'viewBox="0 0 920 {height}" font-family="Arial, sans-serif">'
             f'<rect width="100%" height="100%" fill="white"/>' + "".join(body) + "</svg>\n")
@@ -550,6 +573,8 @@ def summary_lines(report: dict) -> list[str]:
     label_free = [{**p, "y": p["source_mrr"], "complete": True} for p in points]
     names = lambda keys: ", ".join(f"`{short_name(k)}`" for k in keys)  # noqa: E731
     lat = [systems[n]["latency"]["p50"] for n in open_names]
+    lat_text = (f"{min(lat):.2f}" if f"{min(lat):.2f}" == f"{max(lat):.2f}"
+                else f"{min(lat):.2f}-{max(lat):.2f}")
     v = report["input_verification"]["counts"]
     return [
         f"- Best open setting by condensed nDCG@10: `{short_name(best)}`, nDCG@10 "
@@ -563,7 +588,7 @@ def summary_lines(report: dict) -> list[str]:
         f"latency {names(frontier(labelled, 'p50'))}.",
         f"- Pareto frontier, source MRR@10: cost {names(frontier(label_free, 'cost'))}; "
         f"latency {names(frontier(label_free, 'p50'))}.",
-        f"- Open models: $0 API; CPU reranking p50 {min(lat):.2f}-{max(lat):.2f} s per search. "
+        f"- Open models: $0 API; CPU reranking p50 {lat_text} s per search. "
         f"D50: ${systems[D50]['usd_per_search']:.4f} and about "
         f"{systems[D50]['latency']['p50']:.2f} s p50 per search.",
         f"- Inputs: {v['request_key']} queries match the frozen request keys exactly, "
@@ -638,12 +663,17 @@ def markdown(report: dict) -> tuple[str, str]:
         f"{hw['batch_size']}, below-normal priority on a shared machine "
         f"({hw['contention']}). Latency is local wall time per search for 50 pairs after a "
         "warm-up, excluding model load and retrieval; no score cache in the timed path.",
+        "- GPT systems: `mini sort` sorts the top-50 by one GPT-5.4 mini scoring pass; D45 "
+        "fuses that pass with retrieval order (the safeguard); D46 averages two passes before "
+        "fusing; D47 adds two GPT-5.4 mini passes that refine the top 20, keeping rank 1; "
+        "D50 (production) instead has two GPT-5.4 passes re-score the top 20, keeping rank 1.",
         "- GPT latency is estimated from each saved call's measured API latency: passes in "
         "parallel, stages in sequence. Those calls ran on other days, so network and provider "
         "load differ. Cost comes from the saved accounting.",
-        "- Labels: GPT-5.4 mini graded every pair, and GPT-5.4 mini is also the D45-D47 "
-        "reranker, so these labels may favour GPT rerankers. The completion layer adds 99 "
-        "AI-assisted labels (Copilot SDK), the only layer where D50's top-10 is fully judged.",
+        "- Labels: GPT-5.4 mini judged the pooled pairs (100 grades are overridden by the "
+        "GPT-6 ASTRA reference), and GPT-5.4 mini is also the D45-D47 reranker, so these "
+        "labels may favour GPT rerankers. The completion layer adds 99 labels "
+        "owner-attributed to GPT-6 Terra, the only layer where D50's top-10 is fully judged.",
     ]
     caveats = [
         "## Caveats", "",
@@ -654,8 +684,9 @@ def markdown(report: dict) -> tuple[str, str]:
         "- 100 synthetic dev queries; intervals are exploratory after repeated dev tuning. "
         "The 300 held-out queries were not read.",
         "- Candidate text came from the arXiv API because the corpus file is not tracked. It "
-        "keeps the original harvest's mojibake (UTF-8 decoded as ISO-8859-1, so \"Ω\" reads "
-        "\"Î©\"); every system saw the same text. See Input verification.",
+        "reproduces the original harvest's mojibake (UTF-8 decoded as ISO-8859-1, so \"Ω\" "
+        "reads \"Î©\"), which the GPT requests also saw; Input verification shows how "
+        "closely each query's text matches.",
         "- No promotion. Promotion is a separate decision after a judge fill.",
     ]
     v = report["input_verification"]
@@ -941,7 +972,7 @@ def main(argv: list[str] | None = None) -> None:
     if inference:
         report["hardware"] = json.loads(next(iter(inference.values()))["hardware"][0])
     fusion._write_json(OUT / "report.json", report)
-    note = ("Labels: completion layer (D47 + 99 AI-assisted). GPT-5.4 mini labels may "
+    note = ("Labels: completion layer (D47 + 99 GPT-6 Terra). GPT-5.4 mini labels may "
             "favour GPT rerankers.")
     points = chart_points(report, "completion")
     (OUT / "quality-vs-cost.svg").write_text(

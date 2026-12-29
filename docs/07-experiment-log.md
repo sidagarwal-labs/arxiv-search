@@ -24,7 +24,8 @@ Maintenance follows [provenance and retention](08-provenance-and-retention.md).
   [score/depth](#score-based-fusion-and-candidate-depth) and
   [recall-preserving ordering](#recall-preserving-shortlist-score-baseline-decision-36).
 - Interaction models: [cross-encoder and fields](#cross-encoder-and-field-score-experiments),
-  [OpenAI fields](#openai-large-title-and-abstract-fields).
+  [OpenAI fields](#openai-large-title-and-abstract-fields),
+  [open-source rerankers vs GPT](11-open-rerankers.md).
 - Reranking: [pilots](#question-audit-and-llm-reranker-pilots) and
   [follow-ups](#reranker-follow-ups-after-decision-45).
 - [Complete metrics tables](../data/results/catalog-dev/report.md): all systems
@@ -49,6 +50,7 @@ so their scores must not be joined into a new leaderboard.
 | Sparse pairwise comparisons | Pilot failed its nDCG gate; no expansion | Order-sensitive judgments and sparse voting can undermine a plausible design. [Pilot](../data/results/top20-compare/report.md) |
 | Top-20 model swap and score-only ordering | Pilot20 selected the variant; frozen remaining80 confirmation improved 0.791 → 0.845 (+0.054 [+0.037, +0.071]); Decision 50 | Stronger scoring benefited from less anchoring in this experiment; keep pilot selection separate from confirmation. [Confirmation](../data/results/top20-confirm/report.md), [ablations](../data/results/top20-ablations/report.md) |
 | Low reasoning and one-pass alternatives | Exploratory, not selected; incremental advantages were not established | Higher pilot scores or fewer calls do not by themselves prove a better quality/latency tradeoff. [Reasoning pilot](../data/results/top20-reasoning-pilot/report.json), [confirmation diagnostics](../data/results/top20-confirm/report.md) |
+| Open-source rerankers: a free local Sentence Transformers cross-encoder can replace the paid GPT reranker | Descriptive, nothing promoted. gte-modernbert matches D50 on source MRR@10 (0.790 vs 0.766, +0.024 [−0.026, +0.075]) at $0 API but ~28 s per search on CPU; its nDCG stays provisional until a ~$0.38 judge fill is approved | Pick reranker models by measurement, not size: the 149M ModernBERT beat the 568M BGE-M3, and MiniLM repeated its paraphrase regression. [Write-up](11-open-rerankers.md), [Finding 40](03-findings.md#40-open-source-rerankers-vs-the-gpt-rerankers-issue-11-2026-12-28) |
 
 Historical Decision 47 leaderboard metrics use the 3,579-pair
 `shared-labels/labels-d47.json` snapshot in the

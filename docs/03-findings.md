@@ -30,7 +30,7 @@ agreement has its own [comparison method](09-labeler-comparison.md).
 | Evaluation design | [Score precision](#6-how-precise-will-our-scores-be-decisions-16-21), [query generation](#7-making-the-400-test-queries-decisions-2224-run-of-2026-10-21), [labeler provenance](09-labeler-comparison.md) |
 | Lexical and semantic retrieval | [BM25 baseline](#8-bm25-baseline-on-dev-decision-27), [BM25 grid](#9-bm25-techniques-full-grid-decisions-2830), [local embeddings](#10-four-small-embedding-models-decision-31), [OpenAI embeddings](#14-full-corpus-openai-large-2026-10-29) |
 | Fusion and candidate selection | [Hybrid fusion](#11-hybrid-rank-fusion-decision-32), [score/depth experiments](#21-score-based-fusion-top-rank-bonuses-and-candidate-depth), [recall-preserving ordering](#23-rankscore-experiments-and-recall-preserving-baseline) |
-| Query-document interactions | [Cross-encoder](#24-query-document-interaction-first-local-cross-encoder), [field scores](#25-separate-titleabstract-field-scores), [paraphrase recovery](#28-recovering-paraphrases-without-query-type-routing) |
+| Query-document interactions | [Cross-encoder](#24-query-document-interaction-first-local-cross-encoder), [field scores](#25-separate-titleabstract-field-scores), [paraphrase recovery](#28-recovering-paraphrases-without-query-type-routing), [open-source rerankers vs GPT](#40-open-source-rerankers-vs-the-gpt-rerankers-issue-11-2026-12-28) |
 | LLM reranking and reliability | [Output reliability](#30-mini-llm-pilot-results-and-output-reliability), [fixed-key scoring](#31-fixed-key-reranker-v2-reliable-output-and-pilot-quality), [loss analysis](#32-stage-2-loss-analysis-and-the-north-star-2026-11-03), [Experiment D](#33-experiment-d-a-requirement-checklist-made-the-reranker-worse-2026-11-03), [Experiment E](#35-experiment-e-a-second-look-at-the-top-20-ranks-better-but-moves-the-source-paper-2026-11-04), [Experiment E2](#36-experiment-e2-refinement-holds-up-on-80-unseen-queries-2026-11-04), [subsequent experiments](07-experiment-log.md#reranker-follow-ups-after-decision-45) |
 | AI summary (RAG answers) | [Choosing the AI-summary model](#37-choosing-the-ai-summary-model-2026-11-04), [Experiment L: per-sentence citations](#38-experiment-l-a-citation-rule-made-the-cheapest-model-the-most-faithful-2026-11-04) |
 | All metrics, not just selected milestones | [Complete all-system tables](../data/results/catalog-dev/report.md), [results index](05-results.md), [charts](06-charts.md) |
@@ -2931,3 +2931,97 @@ Plan frozen before any call ([preregistration](../data/results/top20-confirm/pre
 | GPT-5.4 two-pass equal RRF (diagnostic) | 0.8194 | +0.0281 [+0.0156, +0.0406] | 58/22/0 |
 
 All preregistered checks passed (gain > 0.0106 with CI above zero, source MRR +0.035, 160/160 valid, fully judged). Cost $3.04 total: $0.0380/query two-pass, $0.0190 one-pass. Max-of-two API time 3.24 s mean (p95 3.76); one pass 3.14 s. Gains held across all four query types. Labels are pooled AI judgments; latency is provider time, not serving latency. Promoted as [Decision 50](02-decisions.md#50-gpt-54-re-scores-the-top-20-ordered-by-its-scores-2026-11-06) (two passes, owner choice); the frontend handoff reports D50 deployed. See [report](../data/results/top20-confirm/report.md).
+
+## 40. Open-source rerankers vs the GPT rerankers (issue #11, 2026-12-28)
+
+Question ([issue #11](https://github.com/sidagarwal-labs/arxiv-search/issues/11)):
+can a free, local Sentence Transformers cross-encoder replace the paid GPT
+reranker, and what does each option cost in quality and latency? The plan was
+frozen before any score was read
+([preregistration](../data/results/open-reranker-dev/preregistration.json)).
+Four pinned open models, each with two settings (sort by score, or the
+D45/D46 RRF safeguard), reorder exactly the Decision36 top-50 that the GPT
+requests saw. The comparison is descriptive: no threshold promotes anything, and
+there were no paid calls. Full write-up: [Open-source rerankers](11-open-rerankers.md).
+
+| System | $/search (API) | Rerank p50 s | Source MRR@10 | vs D50 [95% CI] | nDCG@10 | Condensed | Judged@10 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| D50 (production) | $0.0655 | 5.96 | 0.766 | — | 0.842 | 0.842 | 100% |
+| D46 | $0.0275 | 2.88 | 0.723 | — | 0.760 | 0.760 | 100% |
+| D36 retrieval | $0 | 0 | 0.697 | — | 0.695 | 0.695 | 100% |
+| **gte-modernbert** | $0 | 27.86 | **0.790** | +0.024 [−0.026, +0.075] | 0.702* | 0.755 | 87.1% |
+| gte-modernbert+rrf | $0 | 27.86 | 0.759 | −0.006 [−0.051, +0.040] | 0.743* | 0.748 | 98.8% |
+| bge-v2-m3+rrf | $0 | 74.73 | 0.740 | −0.026 [−0.073, +0.024] | 0.716* | 0.719 | 98.7% |
+| bge-v2-m3 | $0 | 74.73 | 0.695 | −0.071 [−0.131, −0.010] | 0.658* | 0.703 | 87.1% |
+| minilm-l6+rrf | $0 | 3.50 | 0.693 | −0.073 [−0.135, −0.016] | 0.681* | 0.683 | 98.6% |
+| bge-base+rrf | $0 | 23.32 | 0.686 | −0.080 [−0.136, −0.028] | 0.692* | 0.701 | 97.4% |
+| bge-base | $0 | 23.32 | 0.634 | −0.132 [−0.199, −0.069] | 0.593* | 0.667 | 81.9% |
+| minilm-l6 | $0 | 3.50 | 0.614 | −0.152 [−0.222, −0.087] | 0.605* | 0.655 | 86.5% |
+
+nDCG uses the completion label layer; `*` is provisional because unjudged top-10
+results count as zero, and condensed nDCG drops them instead. Neither bounds the
+filled value. Source MRR needs no labels.
+
+**What we learned:**
+
+- **gte-modernbert matches D50 at finding the source paper for $0 API.** Its
+  source MRR@10 is 0.790 vs D50's 0.766; the interval includes zero, so this is
+  parity, not a win. It beats D46 (+0.066 [+0.013, +0.122]) and retrieval
+  (+0.093 [+0.035, +0.154]). It is the only open setting on the source-MRR cost
+  frontier.
+- **The graded-relevance comparison is not settled.** Every open top-10 contains
+  unjudged papers, so the preregistered primary metric (fully judged nDCG@10) is
+  unavailable for open settings. gte-modernbert's condensed 0.755 sits near D46
+  (0.760) and below D50 (0.842), but condensed nDCG is not a bound. The fully
+  judged nDCG frontier is unchanged: retrieval, mini sort, D47, D50.
+- **CPU latency is the cost.** gte-modernbert takes about 28 s per search on
+  6 threads of a shared 8-core desktop CPU, versus about 6 s for D50's API calls.
+  That is usable for offline evaluation or batch reranking, not interactive
+  search, without a GPU or a smaller candidate pool. MiniLM is the only open
+  model near interactive speed (3.5 s) and it is clearly worse.
+- **The model matters more than its size.** bge-v2-m3 (568M) is slower and worse
+  than gte-modernbert (149M). Sorted alone, MiniLM and bge-base score below
+  retrieval on source MRR and push the source paper out of the top 10 on 9 and
+  10 queries respectively. MiniLM's paraphrase source MRR falls to 0.268
+  (retrieval 0.498), repeating
+  [Finding 24](#24-query-document-interaction-first-local-cross-encoder).
+- **The RRF safeguard trades upside for safety.** It rescues the weak models and
+  removes every gte-modernbert known-item regression (2 → 0), but lowers
+  gte-modernbert's source MRR from 0.790 to 0.759.
+- **No open setting passes the retrieval screen.** Every setting fails at least
+  the complete-top-10 and positive-nDCG-interval checks; the first cannot pass
+  without a label fill.
+
+Exploratory per-type source MRR@10 (not preregistered; 25 queries each):
+
+| System | Keyword | Known item | Paraphrase | Question |
+|---|---:|---:|---:|---:|
+| D50 | 0.720 | 1.000 | 0.633 | 0.710 |
+| D36 retrieval | 0.720 | 0.980 | 0.498 | 0.588 |
+| gte-modernbert | 0.823 | 0.933 | 0.674 | 0.728 |
+| gte-modernbert+rrf | 0.770 | 0.980 | 0.608 | 0.680 |
+| minilm-l6 | 0.766 | 0.906 | 0.268 | 0.515 |
+
+gte-modernbert is ahead of D50 on keyword, paraphrase and question queries, but
+loses known-item lookups. These subgroups are small and descriptive; they are not
+grounds for query-type routing.
+
+**Data quality found along the way.** The corpus file is not tracked, so
+candidate text was recovered from the arXiv API. The original harvest stored
+UTF-8 decoded as ISO-8859-1 (mojibake), and the GPT requests saw that text, so
+the recovery reproduces it. OAI metadata lagged a revision for two papers, which
+needed an older version. 95 queries reproduce the frozen request keys exactly,
+4 reproduce saved corpus-text scores, and 1 (`q-question-064`) has one
+unrecoverable abstract. Results are unchanged on the 99 verified queries
+([text recovery](../data/results/open-reranker-dev/text-recovery.json)).
+
+**Caveats.** 100 synthetic dev queries, tuned against repeatedly, so intervals
+are exploratory; the held-out test set was not read. GPT-5.4 mini both reranks
+(D45–D47) and judged most labels, so the labels may favour GPT rerankers. GPT
+latency is estimated from saved per-call API times on other days; open latency
+is local CPU wall time on a shared machine.
+
+**Next step needing approval:** a GPT-5.4 mini judge fill of the 367 unjudged
+open top-10 pairs (about $0.38 at the saved per-pair cost) would make every open
+nDCG final. It needs explicit owner approval and a hard cap. Nothing is
+promoted; a serving change would also need a latency plan and a new decision.
