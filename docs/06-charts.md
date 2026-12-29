@@ -109,3 +109,4 @@ Next hypotheses: improve candidate selection with query-document interaction or 
 - [Full leaderboard](05-results.md#unified-dev-scorecard)
 - [Promotion and loss findings](03-findings.md#23-rankscore-experiments-and-recall-preserving-baseline)
 - [Machine-readable promotion/headroom audit](../data/results/baseline-promotion-dev/report.json)
+- [Open-source rerankers: cost vs quality vs latency](11-open-rerankers.md)
